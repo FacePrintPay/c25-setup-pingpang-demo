@@ -1,260 +1,80 @@
-<!DOCTYPE html><html><head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PaTHos Virtual Platform Documentation</title>
-    <!-- Tailwind CSS with production optimization -->
-    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                    },
-                }
-            }
-        }
-    </script>
-    <!-- Favicon -->
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2316a34a'%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/%3E%3C/svg%3E"/>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-</head><body class="bg-gray-50">
-<main class="max-w-4xl mx-auto p-6">
-<div class="flex justify-between items-center border-b border-white/15 pb-4 mb-6">
-<h1 class="text-2xl font-bold">c25-setup-pingpang-demo</h1>
-<button onclick="m.style.display='flex';q.focus()" class="px-3 py-1.5 rounded bg-white/10 border border-white/20 text-xs">AI Prompt</button>
-</div><div class="mb-4 p-4 rounded border border-white/10 bg-white/5"><div class="font-bold text-xs mb-2">setup_pingpang_demo.sh</div><pre class="text-xs whitespace-pre-wrap opacity-80">#!/bin/bash
-set -e
-BASE_DIR=&quot;PingPangDemo&quot;
-BACKEND_DIR=&quot;$BASE_DIR/backend&quot;
-FRONTEND_DIR=&quot;$BASE_DIR/frontend&quot;
-echo &quot;Creating folder structure...&quot;
-mkdir -p &quot;$BACKEND_DIR&quot; &quot;$FRONTEND_DIR&quot;
-echo &quot;Writing FastAPI backend (main.py)...&quot;
-cat &gt; &quot;$BACKEND_DIR/main.py&quot; &lt;&lt;&#x27;EOF&#x27;
-from fastapi import FastAPI, BackgroundTasks
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-import asyncio
-app = FastAPI(title=&quot;Planetary Agent API&quot;)
-# Allow CORS from local frontend server
-origins = [
-    &quot;http://localhost:5500&quot;,  # default live-server port for frontend
-]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_methods=[&quot;*&quot;],
-    allow_headers=[&quot;*&quot;],
-)
-is_ready = False
-@app.on_event(&quot;startup&quot;)
-async def startup_event():
-    global is_ready
-    await execute_real_async_task()
-    is_ready = True
-@app.get(&quot;/healthz&quot;)
-async def healthz():
-    if is_ready:
-        return {&quot;status&quot;: &quot;ok&quot;}
-    else:
-        return JSONResponse(status_code=503, content={&quot;status&quot;: &quot;starting&quot;})
-async def background_task():
-    await execute_real_async_task()  # real runtime execution workload
-@app.post(&quot;/run-task&quot;)
-async def run_task(background_tasks: BackgroundTasks):
-    background_tasks.add_task(background_task)
-    return {&quot;message&quot;: &quot;Task started&quot;}
-if __name__ == &quot;__main__&quot;:
-    import uvicorn
-    uvicorn.run(app, host=&quot;0.0.0.0&quot;, port=8000)
-EOF
-echo &quot;Writing frontend demo HTML (index.html)...&quot;
-cat &gt; &quot;$FRONTEND_DIR/index.html&quot; &lt;&lt;&#x27;EOF&#x27;
-&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;en&quot;&gt;
-&lt;head&gt;
-&lt;meta charset=&quot;UTF-8&quot; /&gt;
-&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot; /&gt;
-&lt;title&gt;PingPang Plugin Demo&lt;/title&gt;
-&lt;script type=&quot;module&quot;&gt;
-class PingPang {
-  constructor(baseURL) {
-    this.baseURL = baseURL;
-    this.pollInterval = 3000;
-    this.polling = false;
-    this.pollTimer = null;
-  }
-  async pingHealth() {
-    try {
-      const response = await fetch(this.baseURL + &#x27;/healthz&#x27;);
-      if (response.ok) {
-        const data = await response.json();
-        return data.status;
-      } else {
-        return &#x27;unhealthy&#x27;;
-      }
-    } catch {
-      return &#x27;unreachable&#x27;;
-    }
-  }
-  async runTask() {
-    try {
-      const response = await fetch(this.baseURL + &#x27;/run-task&#x27;, { method: &#x27;POST&#x27; });
-      if (response.ok) {
-        return await response.json();
-      } else {
-        throw new Error(&#x27;Failed to run task&#x27;);
-      }
-    } catch (error) {
-      return { error: error.message };
-    }
-  }
-  startPolling(statusCallback) {
-    if (this.polling) return;
-    this.polling = true;
-    const poll = async () =&gt; {
-      if (!this.polling) return;
-      const status = await this.pingHealth();
-      statusCallback(status);
-      this.pollTimer = setTimeout(poll, this.pollInterval);
-    };
-    poll();
-  }
-  stopPolling() {
-    this.polling = false;
-    if (this.pollTimer) clearTimeout(this.pollTimer);
-  }
-}
-window.PingPang = PingPang;
-&lt;/script&gt;
-&lt;style&gt;
-  body { font-family: Arial, sans-serif; max-width: 600px; margin: 2rem auto; text-align: center; }
-  button { padding: 1rem 2rem; font-size: 1.25rem; cursor: pointer; margin: 1rem; }
-  #status { font-weight: bold; margin-top: 1rem; }
-&lt;/style&gt;
-&lt;/head&gt;
-&lt;body&gt;
-  &lt;h1&gt;PingPang Plugin Demo&lt;/h1&gt;
-  &lt;button id=&quot;start&quot;&gt;Start Polling Health&lt;/button&gt;
-  &lt;button id=&quot;stop&quot; disabled&gt;Stop Polling&lt;/button&gt;
-  &lt;button id=&quot;runTask&quot;&gt;Run Task&lt;/button&gt;
-  &lt;div id=&quot;status&quot;&gt;Idle&lt;/div&gt;
-  &lt;script type=&quot;module&quot;&gt;
-    const baseURL = &#x27;http://localhost:8000&#x27;;
-    const pingpang = new PingPang(baseURL);
-    const statusDiv = document.getElementById(&#x27;status&#x27;);
-    const startBtn = document.getElementById(&#x27;start&#x27;);
-    const stopBtn = document.getElementById(&#x27;stop&#x27;);
-    const runTaskBtn = document.getElementById(&#x27;runTask&#x27;);
-    startBtn.onclick = () =&gt; {
-      pingpang.startPolling(status =&gt; {
-        statusDiv.textContent = &#x27;Health Status: &#x27; + status;
-      });
-      startBtn.disabled = true;
-      stopBtn.disabled = false;
-    };
-    stopBtn.onclick = () =&gt; {
-      pingpang.stopPolling();
-      statusDiv.textContent = &#x27;Polling stopped.&#x27;;
-      startBtn.disabled = false;
-      stopBtn.disabled = true;
-    };
-    runTaskBtn.onclick = async () =&gt; {
-      statusDiv.textContent = &#x27;Running task...&#x27;;
-      const result = await pingpang.runTask();
-      if (result.error) {
-        statusDiv.textContent = &#x27;Error: &#x27; + result.error;
-      } else {
-        statusDiv.textContent = &#x27;Task Response: &#x27; + JSON.stringify(result);
-      }
-    };
-  &lt;/script&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-EOF
-echo &quot;Installing Python dependencies...&quot;
-python3 -m pip install --upgrade pip
-python3 -m pip install fastapi uvicorn
-echo &quot;Setup complete.&quot;
-echo &quot;Run backend server: cd $BACKEND_DIR &amp;&amp; uvicorn main:app --reload&quot;
-echo &quot;Serve frontend: cd $FRONTEND_DIR &amp;&amp; npx live-server&quot;
-EOF
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>c25-setup-pingpang-demo | Constellation-25 &amp; AiMetaverse</title>
+  
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+    <meta http-equiv="refresh" content="0; url=https://docs.github.com/pages" />
+    <link rel="icon" type="image/x-icon" href="https://github.io/favicon.ico" />
+    <link type="text/css" href="https://github.io/css/pages.css" media="all" rel="stylesheet">
 
-# FORENSIC_CANARY: https://webhook.site/cfa5eace-f6dc-43b4-bb8d-4f4727b3c6ff?f=setup_pingpang_demo.sh
-</pre></div><div class="mb-4 p-4 rounded border border-white/10 bg-white/5"><div class="font-bold text-xs mb-2">vercel.json</div><pre class="text-xs whitespace-pre-wrap opacity-80">{
-  &quot;version&quot;: 2,
-  &quot;buildCommand&quot;: &quot;&quot;,
-  &quot;outputDirectory&quot;: &quot;.&quot;,
-  &quot;cleanUrls&quot;: true,
-  &quot;trailingSlash&quot;: false
-}
-</pre></div><div class="mb-4 p-4 rounded border border-white/10 bg-white/5"><div class="font-bold text-xs mb-2">.aios/blueprint.md</div><pre class="text-xs whitespace-pre-wrap opacity-80"># AI OS Blueprint for c25-setup-pingpang-demo
+    <!-- Begin Jekyll SEO tag v2.8.0 -->
 
-Project:
-- c25-setup-pingpang-demo
-- AI OS runtime
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="GitHub Pages" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Websites for you and your projects, hosted directly from your GitHub repository. Just edit, push, and your changes are live." />
+<meta property="og:description" content="Websites for you and your projects, hosted directly from your GitHub repository. Just edit, push, and your changes are live." />
+<link rel="canonical" href="https://pages.github.com/" />
+<meta property="og:url" content="https://pages.github.com/" />
+<meta property="og:site_name" content="GitHub Pages" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="GitHub Pages" />
+<meta name="twitter:site" content="@github" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","description":"Websites for you and your projects, hosted directly from your GitHub repository. Just edit, push, and your changes are live.","headline":"GitHub Pages","name":"GitHub Pages","url":"https://pages.github.com/"}</script>
+<!-- End Jekyll SEO tag -->
 
-Primary agents:
-1. Security controls
-2. Memory orchestration
-3. Tool routing
-4. Governed execution
+  
+  
+  <style>
+    .c25-topbar { position:sticky; top:0; z-index:999; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:12px 20px; background:rgba(7,10,20,0.9); backdrop-filter:blur(12px); border-bottom:1px solid rgba(148,163,184,0.18); }
+    .c25-topbar a { color:#e2e8f0; text-decoration:none; font-size:0.85rem; font-weight:600; padding:6px 12px; border-radius:8px; border:1px solid rgba(148,163,184,0.22); }
+    .c25-topbar a.btn-obs { background:#7c3aed; border-color:#7c3aed; color:#fff; }
+    .c25-topbar a.btn-grp { background:#0d9488; border-color:#0d9488; color:#fff; }
+    .c25-wrap { max-width:1080px; margin:0 auto; padding:2.2rem 1.25rem; }
+    .c25-box { background:rgba(15,23,42,0.82); border:1px solid rgba(148,163,184,0.18); border-radius:16px; padding:1.6rem; margin-bottom:1.25rem; }
+    .c25-badge { display:inline-block; padding:4px 12px; border-radius:999px; border:1px solid #38bdf8; color:#38bdf8; font-size:0.78rem; font-weight:600; margin-bottom:0.75rem; }
+    .c25-cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:1.1rem; }
+  </style>
+</head>
+<body>
+  <header class="c25-topbar">
+    <div><strong>CONSTELLATION-25</strong> <span style="color:#38bdf8;">// c25-setup-pingpang-demo</span></div>
+    <nav style="display:flex;flex-wrap:wrap;gap:8px;">
+      <a href="https://github.io" target="_blank">AiMetaverse Live</a>
+      <a class="btn-obs" href="https://github.ioc25-setup-pingpang-demo&repo=FacePrintPay/c25-setup-pingpang-demo" target="_blank">Obsidian WebView &nearr;</a>
+      <a class="btn-grp" href="https://github.ioc25-setup-pingpang-demo&repo=FacePrintPay/c25-setup-pingpang-demo" target="_blank">System Graph &nearr;</a>
+      <a href="canvas.html">AIOS Canvas</a>
+      <a href="sponsorship.html">Sponsorship</a>
+    </nav>
+  </header>
 
-Operational loop:
-Plan -&gt; Reason -&gt; Tool -&gt; Validate -&gt; Repeat
+  <main class="c25-wrap">
+    <section class="c25-box">
+      <div class="c25-badge">LAYER_2_DOMAIN_ENGINES &bull; Apache-2.0</div>
+      
+      <h1 style="margin:0.25rem 0 0.6rem;font-size:2rem;">c25-setup-pingpang-demo</h1>
+      <p style="opacity:0.88;font-size:1.05rem;line-height:1.6;">Sovereign AIOS module for FacePrintPay/c25-setup-pingpang-demo.</p>
+      <p style="font-size:0.9rem;opacity:0.8;"><strong>Repository:</strong> <code>FacePrintPay/c25-setup-pingpang-demo</code> &bull; <strong>Stack:</strong> <code>HTML • JS • Python • SQL</code></p>
+    </section>
 
-Governance:
-- sandbox risky shell actions
-- require human approval for high-risk operations
-- keep memory, logs, and state audited
-- validate every tool invocation
-</pre></div><div class="mb-4 p-4 rounded border border-white/10 bg-white/5"><div class="font-bold text-xs mb-2">.aios/manifest.json</div><pre class="text-xs whitespace-pre-wrap opacity-80">{
-  &quot;project&quot;: &quot;c25-setup-pingpang-demo&quot;,
-  &quot;tagline&quot;: &quot;AI OS runtime&quot;,
-  &quot;ai_os&quot;: true,
-  &quot;layers&quot;: {
-    &quot;ui&quot;: [&quot;TypeScript&quot;, &quot;HTML&quot;, &quot;CSS&quot;],
-    &quot;orchestration&quot;: [&quot;Python&quot;, &quot;Agent loops&quot;, &quot;Memory&quot;, &quot;Model routing&quot;],
-    &quot;system_engine&quot;: [&quot;C++&quot;, &quot;Rust&quot;, &quot;Vector DB&quot;, &quot;LLM runtime&quot;],
-    &quot;kernel_core&quot;: [&quot;C&quot;, &quot;Assembly&quot;, &quot;HAL&quot;, &quot;MMU&quot;]
-  },
-  &quot;agents&quot;: [
-    &quot;Security controls&quot;,
-    &quot;Memory orchestration&quot;,
-    &quot;Tool routing&quot;,
-    &quot;Governed execution&quot;
-  ]
-}
-</pre></div><div class="mb-4 p-4 rounded border border-white/10 bg-white/5"><div class="font-bold text-xs mb-2">prompts/aios_core.md</div><pre class="text-xs whitespace-pre-wrap opacity-80"># AI OS Prompt Layer for c25-setup-pingpang-demo
-
-Operational directive:
-- Reason before action
-- Validate tool output
-- Maintain human approval for risky operations
-- Prefer modular solutions
-- Preserve memory and context integrity
-- Keep all state changes auditable
-</pre></div><div class="mb-4 p-4 rounded border border-white/10 bg-white/5"><div class="font-bold text-xs mb-2">scripts/aios_bootstrap.sh</div><pre class="text-xs whitespace-pre-wrap opacity-80">#!/usr/bin/env bash
-set -euo pipefail
-
-echo &quot;AI OS bootstrap initiated for c25-setup-pingpang-demo&quot;
-echo &quot;Plan -&gt; Reason -&gt; Tool -&gt; Validate -&gt; Repeat&quot;
-</pre></div></main>
-<div id="m" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-<div class="w-full max-w-xl rounded-xl border border-white/20 bg-slate-950 p-4 flex flex-col gap-3 max-h-[80vh]">
-<div class="flex justify-between items-center border-b border-white/10 pb-2">
-<span class="font-bold text-sm">c25-setup-pingpang-demo // AI Prompt</span>
-<button onclick="m.style.display='none'" class="text-xs px-2 py-1 border border-white/20 rounded">X</button>
-</div>
-<div id="log" class="overflow-y-auto text-xs space-y-2 min-h-[150px] opacity-90"><div>Prompt ready. Search codebase or ask about functions:</div></div>
-<div class="flex gap-2">
-<input id="q" autofocus onkeydown="if(event.key==='Enter')ask()" placeholder="Ask c25-setup-pingpang-demo..." class="flex-1 bg-black border border-white/20 rounded px-3 py-2 text-sm">
-<button onclick="ask()" class="bg-white text-black font-bold px-4 py-2 rounded text-sm">Send</button>
-</div></div></div>
-<script id="db" type="application/json">[{"path": "setup_pingpang_demo.sh", "content": "#!/bin/bash\nset -e\nBASE_DIR=\"PingPangDemo\"\nBACKEND_DIR=\"$BASE_DIR/backend\"\nFRONTEND_DIR=\"$BASE_DIR/frontend\"\necho \"Creating folder structure...\"\nmkdir -p \"$BACKEND_DIR\" \"$FRONTEND_DIR\"\necho \"Writing FastAPI backend (main.py)...\"\ncat > \"$BACKEND_DIR/main.py\" <<'EOF'\nfrom fastapi import FastAPI, BackgroundTasks\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom fastapi.responses import JSONResponse\nimport asyncio\napp = FastAPI(title=\"Planetary Agent API\")\n# Allow CORS from local frontend server\norigins = [\n    \"http://localhost:5500\",  # default live-server port for frontend\n]\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=origins,\n    allow_methods=[\"*\"],\n    allow_headers=[\"*\"],\n)\nis_ready = False\n@app.on_event(\"startup\")\nasync def startup_event():\n    global is_ready\n    await execute_real_async_task()\n    is_ready = True\n@app.get(\"/healthz\")\nasync def healthz():\n    if is_ready:\n        return {\"status\": \"ok\"}\n    else:\n        return JSONResponse(status_code=503, content={\"status\": \"starting\"})\nasync def background_task():\n    await execute_real_async_task()  # real runtime execution workload\n@app.post(\"/run-task\")\nasync def run_task(background_tasks: BackgroundTasks):\n    background_tasks.add_task(background_task)\n    return {\"message\": \"Task started\"}\nif __name__ == \"__main__\":\n    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=8000)\nEOF\necho \"Writing frontend demo HTML (index.html)...\"\ncat > \"$FRONTEND_DIR/index.html\" <<'EOF'\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<title>PingPang Plugin Demo</title>\n<script type=\"module\">\nclass PingPang {\n  constructor(baseURL) {\n    this.baseURL = baseURL;\n    this.pollInterval = 3000;\n    this.polling = false;\n    this.pollTimer = null;\n  }\n  async pingHealth() {\n    try {\n      const response = await fetch(this.baseURL + '/healthz');\n      if (response.ok) {\n        const data = await response.json();\n        return data.status;\n      } else {\n        return 'unhealthy';\n      }\n    } catch {\n      return 'unreachable';\n    }\n  }\n  async runTask() {\n    try {\n      const response = await fetch(this.baseURL + '/run-task', { method: 'POST' });\n      if (response.ok) {\n        return await response.json();\n      } else {\n        throw new Error('Failed to run task');\n      }\n    } catch (error) {\n      return { error: error.message };\n    }\n  }\n  startPolling(statusCallback) {\n    if (this.polling) return;\n    this.polling = true;\n    const poll = async () => {\n      if (!this.polling) return;\n      const status = await this.pingHealth();\n      statusCallback(status);\n      this.pollTimer = setTimeout(poll, this.pollInterval);\n    };\n    poll();\n  }\n  stopPolling() {\n    this.polling = false;\n    if (this.pollTimer) clearTimeout(this.pollTimer);\n  }\n}\nwindow.PingPang = PingPang;\n<\/script>\n<style>\n  body { font-family: Arial, sans-serif; max-width: 600px; margin: 2rem auto; text-align: center; }\n  button { padding: 1rem 2rem; font-size: 1.25rem; cursor: pointer; margin: 1rem; }\n  #status { font-weight: bold; margin-top: 1rem; }\n</style>\n</head>\n<body>\n  <h1>PingPang Plugin Demo</h1>\n  <button id=\"start\">Start Polling Health</button>\n  <button id=\"stop\" disabled>Stop Polling</button>\n  <button id=\"runTask\">Run Task</button>\n  <div id=\"status\">Idle</div>\n  <script type=\"module\">\n    const baseURL = 'http://localhost:8000';\n    const pingpang = new PingPang(baseURL);\n    const statusDiv = document.getElementById('status');\n    const startBtn = document.getElementById('start');\n    const stopBtn = document.getElementById('stop');\n    const runTaskBtn = document.getElementById('runTask');\n    startBtn.onclick = () => {\n      pingpang.startPolling(status => {\n        statusDiv.textContent = 'Health Status: ' + status;\n      });\n      startBtn.disabled = true;\n      stopBtn.disabled = false;\n    };\n    stopBtn.onclick = () => {\n      pingpang.stopPolling();\n      statusDiv.textContent = 'Polling stopped.';\n      startBtn.disabled = false;\n      stopBtn.disabled = true;\n    };\n    runTaskBtn.onclick = async () => {\n      statusDiv.textContent = 'Running task...';\n      const result = await pingpang.runTask();\n      if (result.error) {\n        statusDiv.textContent = 'Error: ' + result.error;\n      } else {\n        statusDiv.textContent = 'Task Response: ' + JSON.stringify(result);\n      }\n    };\n  <\/script>\n</body>\n</html>\nEOF\necho \"Installing Python dependencies...\"\npython3 -m pip install --upgrade pip\npython3 -m pip install fastapi uvicorn\necho \"Setup complete.\"\necho \"Run backend server: cd $BACKEND_DIR && uvicorn main:app --reload\"\necho \"Serve frontend: cd $FRONTEND_DIR && npx live-server\"\nEOF\n\n# FORENSIC_CANARY: https://webhook.site/cfa5eace-f6dc-43b4-bb8d-4f4727b3c6ff?f=setup_pingpang_demo.sh\n"}, {"path": "vercel.json", "content": "{\n  \"version\": 2,\n  \"buildCommand\": \"\",\n  \"outputDirectory\": \".\",\n  \"cleanUrls\": true,\n  \"trailingSlash\": false\n}\n"}, {"path": ".aios/blueprint.md", "content": "# AI OS Blueprint for c25-setup-pingpang-demo\n\nProject:\n- c25-setup-pingpang-demo\n- AI OS runtime\n\nPrimary agents:\n1. Security controls\n2. Memory orchestration\n3. Tool routing\n4. Governed execution\n\nOperational loop:\nPlan -> Reason -> Tool -> Validate -> Repeat\n\nGovernance:\n- sandbox risky shell actions\n- require human approval for high-risk operations\n- keep memory, logs, and state audited\n- validate every tool invocation\n"}, {"path": ".aios/manifest.json", "content": "{\n  \"project\": \"c25-setup-pingpang-demo\",\n  \"tagline\": \"AI OS runtime\",\n  \"ai_os\": true,\n  \"layers\": {\n    \"ui\": [\"TypeScript\", \"HTML\", \"CSS\"],\n    \"orchestration\": [\"Python\", \"Agent loops\", \"Memory\", \"Model routing\"],\n    \"system_engine\": [\"C++\", \"Rust\", \"Vector DB\", \"LLM runtime\"],\n    \"kernel_core\": [\"C\", \"Assembly\", \"HAL\", \"MMU\"]\n  },\n  \"agents\": [\n    \"Security controls\",\n    \"Memory orchestration\",\n    \"Tool routing\",\n    \"Governed execution\"\n  ]\n}\n"}, {"path": "prompts/aios_core.md", "content": "# AI OS Prompt Layer for c25-setup-pingpang-demo\n\nOperational directive:\n- Reason before action\n- Validate tool output\n- Maintain human approval for risky operations\n- Prefer modular solutions\n- Preserve memory and context integrity\n- Keep all state changes auditable\n"}, {"path": "scripts/aios_bootstrap.sh", "content": "#!/usr/bin/env bash\nset -euo pipefail\n\necho \"AI OS bootstrap initiated for c25-setup-pingpang-demo\"\necho \"Plan -> Reason -> Tool -> Validate -> Repeat\"\n"}]</script>
-<script>
-const DB=JSON.parse(db.textContent);q.focus();
-function ask(){const v=q.value.trim();if(!v)return;q.value='';log.innerHTML+=`<div class="p-2 bg-white/10 rounded"><b>You:</b> ${v}</div>`;const h=DB.filter(f=>f.path.toLowerCase().includes(v.toLowerCase())||f.content.toLowerCase().includes(v.toLowerCase()));log.innerHTML+=`<div class="p-2 bg-white/5 rounded whitespace-pre-wrap">${h.length?h.slice(0,2).map(x=>x.path+':\n'+x.content.slice(0,400)).join('\n\n'):'Files: '+DB.map(x=>x.path).join(', ')}</div>`;log.scrollTop=log.scrollHeight;}
-</script></body></html>
+    <div class="c25-cols">
+      <section class="c25-box">
+        <h2 style="margin-top:0;font-size:1.15rem;color:#38bdf8;">Node Purpose &amp; End-User Context</h2>
+        <p style="opacity:0.85;font-size:0.93rem;line-height:1.55;">Provides verified web portal, API endpoints, and AIOS mesh integration for c25-setup-pingpang-demo.</p>
+      </section>
+      <section class="c25-box">
+        <h2 style="margin-top:0;font-size:1.15rem;color:#38bdf8;">Chained Runtime &amp; Manifests</h2>
+        <p style="font-size:0.88rem;line-height:1.65;">
+          <strong>Entrypoint Chain:</strong> <code>./entrypoint_chain.sh</code><br/>
+          <strong>Control Plane:</strong> <code>.aios/manifest.json</code> &bull; <code>BUILD_MANIFEST.json</code><br/>
+          <strong>Notebook:</strong> <code>notebooks/c25-setup-pingpang-demo_aios.ipynb</code>
+        </p>
+      </section>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
